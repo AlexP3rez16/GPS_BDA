@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GPS Demo Viewer</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #16212b;
+      --muted: #516174;
+      --accent: #0f6ab4;
+      --accent-2: #0b8a67;
+      --border: #d7e0e8;
+      --danger: #b72a2a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(180deg, #eef3f7 0%, #f9fbfc 100%);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 28px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 6px 20px rgba(9, 31, 56, 0.08);
+    }
+    h1 { margin: 0 0 14px; font-size: 1.35rem; }
+    p { color: var(--muted); margin: 0 0 16px; }
+    .grid {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-bottom: 12px;
+    }
+    .grid-4 {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-bottom: 12px;
+    }
+    label { font-size: 0.9rem; font-weight: 600; display: block; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: inherit;
+    }
+    .actions { display: flex; gap: 10px; margin: 8px 0 14px; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+    }
+    button.secondary { background: var(--accent-2); }
+    .status {
+      min-height: 20px;
+      margin-bottom: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .status.error { color: var(--danger); }
+    pre {
+      margin: 0;
+      background: #111923;
+      color: #e8f0f6;
+      border-radius: 10px;
+      padding: 14px;
+      overflow: auto;
+      max-height: 55vh;
+      font-size: 0.86rem;
+      line-height: 1.35;
+    }
+    @media (max-width: 840px) {
+      .grid, .grid-4 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>GPS Demo Viewer</h1>
+      <p>Consulta <code>/latest</code> y <code>/range</code> desde navegador usando tu token Bearer.</p>
+
+      <div class="grid">
+        <div>
+          <label for="token">API Token</label>
+          <input id="token" type="password" placeholder="abc123" />
+        </div>
+        <div>
+          <label for="device_id">Device ID</label>
+          <input id="device_id" value="demo-device-001" />
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div>
+          <label for="from">From (ISO)</label>
+          <input id="from" value="2026-02-16T00:00:00Z" />
+        </div>
+        <div>
+          <label for="to">To (ISO)</label>
+          <input id="to" value="2026-02-17T00:00:00Z" />
+        </div>
+        <div>
+          <label for="limit">Limit</label>
+          <input id="limit" type="number" value="100" min="1" max="5000" />
+        </div>
+        <div>
+          <label for="base_url">Base URL API</label>
+          <input id="base_url" value="" placeholder="mismo host actual" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn_latest">Ver Latest</button>
+        <button id="btn_range" class="secondary">Ver Range</button>
+      </div>
+
+      <div class="status" id="status"></div>
+      <pre id="output">Esperando consulta...</pre>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function getBaseApiUrl() {
+      const custom = $("base_url").value.trim();
+      if (custom) return custom.replace(/\/$/, "");
+      return window.location.origin;
+    }
+
+    function getHeaders() {
+      const token = $("token").value.trim();
+      return {
+        "Authorization": `Bearer ${token}`
+      };
+    }
+
+    function setStatus(msg, isError = false) {
+      const el = $("status");
+      el.textContent = msg;
+      el.className = isError ? "status error" : "status";
+    }
+
+    function setOutput(data) {
+      $("output").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function runQuery(path) {
+      try {
+        setStatus("Consultando...");
+        const res = await fetch(path, { headers: getHeaders() });
+        const data = await res.json().catch(() => ({ raw: "Respuesta no JSON" }));
+
+        if (!res.ok) {
+          setStatus(`Error ${res.status}`, true);
+          setOutput(data);
+          return;
+        }
+
+        setStatus(`OK ${res.status}`);
+        setOutput(data);
+      } catch (err) {
+        setStatus("Error de red", true);
+        setOutput({ error: String(err) });
+      }
+    }
+
+    $("btn_latest").addEventListener("click", () => {
+      const deviceId = encodeURIComponent($("device_id").value.trim());
+      const base = getBaseApiUrl();
+      runQuery(`${base}/api/v1/gps/latest?device_id=${deviceId}`);
+    });
+
+    $("btn_range").addEventListener("click", () => {
+      const deviceId = encodeURIComponent($("device_id").value.trim());
+      const from = encodeURIComponent($("from").value.trim());
+      const to = encodeURIComponent($("to").value.trim());
+      const limit = encodeURIComponent($("limit").value.trim());
+      const base = getBaseApiUrl();
+      runQuery(`${base}/api/v1/gps/range?device_id=${deviceId}&from=${from}&to=${to}&limit=${limit}`);
+    });
+  </script>
+</body>
+</html>
